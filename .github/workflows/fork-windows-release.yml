@@ -99,6 +99,7 @@ jobs:
 
           本次更新：
 
+          - 升级 `@earendil-works/pi-ai` 至 `1.8.0`（`@google/genai` 同步升至 `3.6.1`），原生支持 `gemini-4-neon` 等 Gemini 4 模型的 `xhigh`（`XHIGH`）思考等级映射，并完整保留全部 fork 补丁（Google 五项安全阈值全关、当前回合 `thoughtSignature` 补签、Vertex 流式 `partialArgs` 与 DeepSeek `reasoning_content` 回退等）。
           - 修复 DeepSeek 思考模型在开启“答复交付”插件时报 `The reasoning_content in the thinking mode must be passed back to the API`（400）的问题：无独立思考块的工具调用轮次自动以该步说明文本补齐 `reasoning_content`。
           - “答复交付”插件置顶到“插件”主页列表第 1 位（无需进入“更多”二级页即可随时开关），并将 `read_work_requirements` 与 `request_approval` 两步预填回复扩展为各 10 句同语气短句独立随机抽取（100 种组合，落盘后固定）。
           - “答复交付”插件启用时，在系统指令顶部与末尾 `request_approval` 回执同步注入静默思考引导，扩充 `read_work_requirements` 就绪回执，并为原生 Gemini 与 Vertex（中转）默认关闭五项 `safetySettings` 过滤阈值。
@@ -120,7 +121,7 @@ jobs:
           $notes | Set-Content -LiteralPath release-notes.md -Encoding utf8NoBOM
           $assets = @(Get-ChildItem -LiteralPath release-assets -File | ForEach-Object FullName)
           $releaseVersion = $env:GITHUB_REF_NAME -replace '^fork-v', ''
-          gh release create "$env:GITHUB_REF_NAME" @assets --verify-tag --target "$env:GITHUB_SHA" --title "v$releaseVersion · DeepSeek 答复交付兼容、随机预填与列表置顶" --notes-file release-notes.md --draft
+          gh release create "$env:GITHUB_REF_NAME" @assets --verify-tag --target "$env:GITHUB_SHA" --title "v$releaseVersion · 升级 pi-ai 1.8.0，支持 Gemini 4 xhigh 思考等级" --notes-file release-notes.md --draft
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release edit "$env:GITHUB_REF_NAME" --draft=false --latest
           exit $LASTEXITCODE

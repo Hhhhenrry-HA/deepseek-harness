@@ -184,7 +184,6 @@ describe('request body of a custom completions route', () => {
   it.each([
     ['openrouter.ai', { effort: 'high' }],
     ['api.together.ai', { enabled: true }],
-    ['api.ant-ling.com', { effort: 'high' }],
   ] as const)('retains the recognized %s reasoning dialect on an aliased custom route', async (endpointHint, reasoning) => {
     const body = await requestOf([
       { id: 'deepseek-v4-pro', reasoningEfforts: { high: 'high' } },

@@ -19,6 +19,7 @@ import type {
   Api,
   BedrockCompat,
   ChatTemplateKwargValue,
+  GoogleCompat,
   KnownApi,
   MistralConversationsCompat,
   Model,
@@ -316,12 +317,19 @@ const ANTHROPIC_COMPAT_GATE = {
 /** Disposition of every `BedrockCompat` field; a drift gate like the one above. */
 const BEDROCK_COMPAT_GATE = {
   supportsStrictMode: 'offer',
+  supportsReasoningReplay: 'withhold',
 } as const satisfies Record<keyof BedrockCompat, CompatDisposition>
 
 /** Disposition of every `MistralConversationsCompat` field. */
 const MISTRAL_COMPAT_GATE = {
   supportsMidConvoSystemMessages: 'withhold',
+  supportsStrictMode: 'withhold',
 } as const satisfies Record<keyof MistralConversationsCompat, CompatDisposition>
+
+/** Disposition of every `GoogleCompat` field; a drift gate like the ones above. */
+const GOOGLE_COMPAT_GATE = {
+  supportsStrictMode: 'withhold',
+} as const satisfies Record<keyof GoogleCompat, CompatDisposition>
 
 /**
  * Every wire protocol pi-ai gives a compat type. Derived from `Model.compat`'s
@@ -349,6 +357,8 @@ const COMPAT_GATES: Readonly<Record<ApiWithCompat, Readonly<Record<string, Compa
   'openai-codex-responses': RESPONSES_COMPAT_GATE,
   'anthropic-messages': ANTHROPIC_COMPAT_GATE,
   'bedrock-converse-stream': BEDROCK_COMPAT_GATE,
+  'google-generative-ai': GOOGLE_COMPAT_GATE,
+  'google-vertex': GOOGLE_COMPAT_GATE,
 }
 
 /**
@@ -373,6 +383,8 @@ type OfferedCompatField =
   | OfferedIn<typeof BEDROCK_COMPAT_GATE>
   // oxlint-disable-next-line typescript/no-redundant-type-constituents -- Include gates whose current offering is empty.
   | OfferedIn<typeof MISTRAL_COMPAT_GATE>
+  // oxlint-disable-next-line typescript/no-redundant-type-constituents, typescript/no-duplicate-type-constituents -- Empty gate.
+  | OfferedIn<typeof GOOGLE_COMPAT_GATE>
 
 /**
  * pi-ai wire-compatibility switches, set on the route (its models' default) or
@@ -486,7 +498,13 @@ export type EveryOfferedFieldIsDocumented = AssertNever<Exclude<OfferedCompatFie
 type AssertTrue<T extends true> = T
 
 /** Every compat type a gate classifies, merged so one `Pick` reaches all offered fields. */
-type UpstreamCompat = OpenAICompletionsCompat & OpenAIResponsesCompat & AnthropicMessagesCompat & BedrockCompat & MistralConversationsCompat
+type UpstreamCompat =
+  & OpenAICompletionsCompat
+  & OpenAIResponsesCompat
+  & AnthropicMessagesCompat
+  & BedrockCompat
+  & MistralConversationsCompat
+  & GoogleCompat
 
 /**
  * pi-ai derives its compat types from schemas whose optional members also admit an explicit `undefined`; a parsed
@@ -793,7 +811,13 @@ function resolveModelReasoning(
 }
 
 /** The compat block a materialized model carries, whichever protocol it speaks. */
-type ModelCompat = OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMessagesCompat | BedrockCompat | MistralConversationsCompat
+type ModelCompat =
+  | OpenAICompletionsCompat
+  | OpenAIResponsesCompat
+  | AnthropicMessagesCompat
+  | BedrockCompat
+  | MistralConversationsCompat
+  | GoogleCompat
 
 /**
  * Resolve one model's compat block from the profile's switches.

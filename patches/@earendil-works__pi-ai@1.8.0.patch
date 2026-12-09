@@ -1,28 +1,32 @@
 diff --git a/dist/api/google-generative-ai.js b/dist/api/google-generative-ai.js
+index 47af0d3..94e4a9d 100644
 --- a/dist/api/google-generative-ai.js
 +++ b/dist/api/google-generative-ai.js
-@@ -7,5 +7,5 @@ import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
+@@ -7,7 +7,7 @@ import { getIdentityHeaders } from "../utils/identity.js";
+ import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
  import { getSystemMessageText } from "../utils/text.js";
  import { collapseSystemMessages, getCurrentTools, getInitialSystemMessage } from "../utils/transcript.js";
--import { convertMessages, convertTools, getDisabledGoogleThinkingConfig, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
-+import { convertMessages, convertTools, getDisabledGoogleThinkingConfig, GOOGLE_SAFETY_SETTINGS_OFF, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
+-import { convertMessages, convertTools, formatGooglePromptBlockError, getDisabledGoogleThinkingConfig, getGoogleBudget, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
++import { convertMessages, convertTools, formatGooglePromptBlockError, getDisabledGoogleThinkingConfig, getGoogleBudget, GOOGLE_SAFETY_SETTINGS_OFF, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
  import { buildBaseOptions } from "./simple-options.js";
  // Counter for generating unique tool call IDs
-@@ -301,5 +301,6 @@ function buildParams(model, context, options = {}) {
-         ...(functionCallingMode !== undefined && {
-             toolConfig: { functionCallingConfig: { mode: functionCallingMode } },
-         }),
+ let toolCallCounter = 0;
+@@ -309,6 +309,7 @@ function buildParams(model, context, options = {}) {
+         // Off for now, until we have evaluated the implications of the SDK's automatic continuation
+         // (extra requests and stream resumes inside the SDK). A CONTINUATION finish ends the turn as "length".
+         automaticContinuation: false,
 +        safetySettings: GOOGLE_SAFETY_SETTINGS_OFF,
      };
      if (options.thinking?.enabled && model.reasoning) {
+         const thinkingConfig = { includeThoughts: true };
 diff --git a/dist/api/google-shared.js b/dist/api/google-shared.js
-index f344df5315c490ff03fa8f7c75a6cb14364f88da..85d8699477f9e5c26c5339b659ffef10f7d22be4 100644
+index 42b7af0..174b65a 100644
 --- a/dist/api/google-shared.js
 +++ b/dist/api/google-shared.js
-@@ -105,6 +105,15 @@ export function retainThoughtSignature(existing, incoming) {
-     return existing;
+@@ -146,6 +146,15 @@ export function retainThoughtSignature(existing, incoming) {
  }
- // Thought signatures must be base64 for Google APIs (TYPE_BYTES).
+ // Thought signatures must be base64 for Google APIs (TYPE_BYTES). The proto3 JSON mapping accepts
+ // both standard and URL-safe base64, and some Gemini-compatible hosts return URL-safe signatures.
 +// Base64 of Google's documented `skip_thought_signature_validator` value.
 +const SKIP_THOUGHT_SIGNATURE_VALIDATOR = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=";
 +export const GOOGLE_SAFETY_SETTINGS_OFF = [
@@ -32,10 +36,10 @@ index f344df5315c490ff03fa8f7c75a6cb14364f88da..85d8699477f9e5c26c5339b659ffef10
 +    { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "OFF" },
 +    { category: "HARM_CATEGORY_CIVIC_INTEGRITY", threshold: "OFF" },
 +];
- const base64SignaturePattern = /^[A-Za-z0-9+/]+={0,2}$/;
+ const base64SignaturePattern = /^[A-Za-z0-9+/_-]+={0,2}$/;
  function isValidThoughtSignature(signature) {
      if (!signature)
-@@ -297,8 +306,29 @@ export function convertMessages(model, context) {
+@@ -339,8 +348,29 @@ export function convertMessages(model, context) {
              }
          }
      }
@@ -66,26 +70,28 @@ index f344df5315c490ff03fa8f7c75a6cb14364f88da..85d8699477f9e5c26c5339b659ffef10
      "$schema",
      "$id",
 diff --git a/dist/api/google-vertex.js b/dist/api/google-vertex.js
-index 1b7cb58ec7ad745938a5684014867601454acdcb..396efcfb31823b82b51ca0f72c661eda1a52e3f0 100644
+index 2247e82..adedffa 100644
 --- a/dist/api/google-vertex.js
 +++ b/dist/api/google-vertex.js
-@@ -8,5 +8,5 @@ import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
+@@ -8,7 +8,7 @@ import { getProviderEnvValue } from "../utils/provider-env.js";
+ import { sanitizeSurrogates } from "../utils/sanitize-unicode.js";
  import { getSystemMessageText } from "../utils/text.js";
  import { collapseSystemMessages, getCurrentTools, getInitialSystemMessage } from "../utils/transcript.js";
--import { convertMessages, convertTools, getDisabledGoogleThinkingConfig, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
-+import { convertMessages, convertTools, getDisabledGoogleThinkingConfig, GOOGLE_SAFETY_SETTINGS_OFF, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
+-import { convertMessages, convertTools, formatGooglePromptBlockError, getDisabledGoogleThinkingConfig, getGoogleBudget, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
++import { convertMessages, convertTools, formatGooglePromptBlockError, getDisabledGoogleThinkingConfig, getGoogleBudget, GOOGLE_SAFETY_SETTINGS_OFF, isThinkingPart, mapStopReason, resolveGoogleFunctionCallingMode, resolveGoogleThinkingLevel, retainThoughtSignature, retryGoogleRequest, supportsGoogleStrictToolSampling, toGoogleSdkThinkingLevel, toGoogleThinkingLevel, usesGoogleThinkingLevel, } from "./google-shared.js";
  import { buildBaseOptions } from "./simple-options.js";
  const API_VERSION = "v1";
-@@ -52,6 +52,8 @@ export const stream = (model, context, options) => {
-             const googleStream = await retryGoogleRequest(() => client.models.generateContentStream(params), options);
+ const GCP_VERTEX_CREDENTIALS_MARKER = "gcp-vertex-credentials";
+@@ -49,6 +49,8 @@ export const stream = (model, context, options) => {
+             const googleStream = await retryGoogleRequest(() => client.models.generateContentStream(params), model, options);
              stream.push({ type: "start", partial: output });
              let currentBlock = null;
 +            // A function call whose arguments arrive as partialArgs across several chunks.
 +            let openToolCall = null;
+             let receivedChunkCount = 0;
+             let promptBlockError;
              const blocks = output.content;
-             const blockIndex = () => blocks.length - 1;
-             for await (const chunk of googleStream) {
-@@ -118,46 +120,67 @@ export const stream = (model, context, options) => {
+@@ -121,46 +123,67 @@ export const stream = (model, context, options) => {
                              }
                          }
                          if (part.functionCall) {
@@ -190,7 +196,7 @@ index 1b7cb58ec7ad745938a5684014867601454acdcb..396efcfb31823b82b51ca0f72c661eda
                          }
                      }
                  }
-@@ -208,6 +231,9 @@ export const stream = (model, context, options) => {
+@@ -211,6 +234,9 @@ export const stream = (model, context, options) => {
              if (options?.signal?.aborted) {
                  throw new Error("Request was aborted");
              }
@@ -198,16 +204,17 @@ index 1b7cb58ec7ad745938a5684014867601454acdcb..396efcfb31823b82b51ca0f72c661eda
 +                throw new Error(`Google Vertex stream ended inside function call "${openToolCall.toolCall.name}"`);
 +            }
              if (output.stopReason === "pending") {
-                 throw new Error("Google Vertex stream ended without a finish reason");
-             }
-@@ -374,5 +397,6 @@ function buildParams(model, context, options = {}) {
-         ...(functionCallingMode !== undefined && {
-             toolConfig: { functionCallingConfig: { mode: functionCallingMode } },
-         }),
+                 if (promptBlockError)
+                     throw new Error(promptBlockError);
+@@ -382,6 +408,7 @@ function buildParams(model, context, options = {}) {
+         // Off for now, until we have evaluated the implications of the SDK's automatic continuation
+         // (extra requests and stream resumes inside the SDK). A CONTINUATION finish ends the turn as "length".
+         automaticContinuation: false,
 +        safetySettings: GOOGLE_SAFETY_SETTINGS_OFF,
      };
      if (options.thinking?.enabled && model.reasoning) {
-@@ -398,6 +425,210 @@ function buildParams(model, context, options = {}) {
+         const thinkingConfig = { includeThoughts: true };
+@@ -409,4 +436,208 @@ function buildParams(model, context, options = {}) {
      };
      return params;
  }
@@ -415,16 +422,15 @@ index 1b7cb58ec7ad745938a5684014867601454acdcb..396efcfb31823b82b51ca0f72c661eda
 +        return true;
 +    }
 +}
- function getGoogleBudget(model, level, customBudgets) {
-     if (customBudgets?.[level] !== undefined) {
-         return customBudgets[level];
+ //# sourceMappingURL=google-vertex.js.map
+\ No newline at end of file
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b8e20f90f 100644
+index add2925..fc1f48e 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
-@@ -136,6 +136,35 @@ function appendOpenAIReasoningDetail(details, detail) {
+@@ -75,6 +75,35 @@ function resolveCacheRetention(cacheRetention, env) {
      }
-     details.push({ ...detail });
+     return "short";
  }
 +// OpenAI-compatible Gemini gateways attach opaque replay data to individual tool calls.
 +// Keep its exact key spelling in the existing signature slot, separate from OpenRouter details.
@@ -455,10 +461,10 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
 +    if (!google) throw new Error("Invalid Google tool-call replay metadata");
 +    return { google };
 +}
- const OPENAI_COMPLETIONS_REASONING_FIELDS = ["reasoning", "reasoning_content", "reasoning_text"];
- function isOpenAICompletionsReasoningField(field) {
-     return OPENAI_COMPLETIONS_REASONING_FIELDS.includes(field);
-@@ -238,7 +267,11 @@ export const stream = (model, context, options) => {
+ export const stream = (model, context, options) => {
+     const stream = new AssistantMessageEventStream();
+     const normalizedContext = resolveTranscript(context, getCompat(model).supportsMidConvoSystemMessages);
+@@ -182,7 +211,11 @@ export const stream = (model, context, options) => {
                      });
                  }
                  else if (block.type === "toolCall") {
@@ -471,7 +477,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                      toolCallStates.delete(block);
                      if (input.kind === "custom") {
                          const delta = closeGrammarToolInputJson(input.buffer, input.property, undefined);
-@@ -252,7 +285,14 @@ export const stream = (model, context, options) => {
+@@ -196,7 +229,14 @@ export const stream = (model, context, options) => {
                          }
                      }
                      else {
@@ -487,7 +493,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                      }
                      stream.push({
                          type: "toolcall_end",
-@@ -283,11 +323,33 @@ export const stream = (model, context, options) => {
+@@ -227,11 +267,33 @@ export const stream = (model, context, options) => {
                  return thinkingBlock;
              };
              const ensureToolCallBlock = (toolCall) => {
@@ -525,7 +531,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                  }
                  if (!block) {
                      // Note: the "input" fallback here should/must not be taken.  in case the LLM makes up
-@@ -295,22 +357,17 @@ export const stream = (model, context, options) => {
+@@ -239,22 +301,17 @@ export const stream = (model, context, options) => {
                      const customInputProperty = toolCall.custom && !toolCall.function ? (grammarToolInputProperties.get(name) ?? "input") : undefined;
                      block = {
                          type: "toolCall",
@@ -550,7 +556,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                      blocks.push(block);
                      stream.push({
                          type: "toolcall_start",
-@@ -319,13 +376,15 @@ export const stream = (model, context, options) => {
+@@ -263,13 +320,15 @@ export const stream = (model, context, options) => {
                      });
                  }
                  const state = toolCallStates.get(block);
@@ -569,7 +575,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                  if (!block.name && name) {
                      block.name = name;
                  }
-@@ -427,13 +486,9 @@ export const stream = (model, context, options) => {
+@@ -380,13 +439,9 @@ export const stream = (model, context, options) => {
                      if (choice?.delta?.tool_calls) {
                          for (const toolCall of choice.delta.tool_calls) {
                              const { block, state } = ensureToolCallBlock(toolCall);
@@ -586,7 +592,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                              }
                              let delta = "";
                              const input = state.input;
-@@ -456,9 +511,6 @@ export const stream = (model, context, options) => {
+@@ -409,9 +464,6 @@ export const stream = (model, context, options) => {
                      }
                  }
              }
@@ -596,7 +602,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
              if (options?.signal?.aborted) {
                  throw new Error("Request was aborted");
              }
-@@ -474,6 +526,9 @@ export const stream = (model, context, options) => {
+@@ -430,6 +482,9 @@ export const stream = (model, context, options) => {
              if ((compat.supportsFinishReason && !hasFinishReason) || output.stopReason === "pending") {
                  throw new Error("Stream ended without finish_reason");
              }
@@ -606,7 +612,7 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
              stream.push({ type: "done", reason: output.stopReason, message: output });
              stream.end();
          }
-@@ -1024,13 +1079,15 @@ export function convertMessages(model, context, compat, options) {
+@@ -967,13 +1022,15 @@ export function convertMessages(model, context, compat, options) {
                              },
                          };
                      }
@@ -623,20 +629,20 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
                      };
                  });
              }
-@@ -1038,8 +1095,9 @@ export function convertMessages(model, context, compat, options) {
-                 assistantMsg.reasoning_details = preservedReasoningDetails;
+@@ -984,9 +1041,10 @@ export function convertMessages(model, context, compat, options) {
+                 assistantMsg.reasoning_opaque = reasoningReplay.opaque;
              }
              if (compat.requiresReasoningContentOnAssistantMessages &&
 -                model.reasoning &&
--                assistantMsg.reasoning_content === undefined) {
--                assistantMsg.reasoning_content = "";
 +                (model.reasoning || toolCalls.length > 0) &&
-+                assistantMsg.reasoning_content === undefined) {
+                 assistantMsg.reasoning_content === undefined) {
+-                assistantMsg.reasoning_content = "";
 +                assistantMsg.reasoning_content =
 +                    toolCalls.length > 0 && assistantText.trim().length > 0 ? assistantText : "";
              }
              // Skip assistant messages that have no content and no tool calls.
-@@ -1233,6 +1291,8 @@ function detectCompat(model) {
+             // Some providers require "either content or tool_calls, but not none".
+@@ -1200,6 +1258,8 @@ function detectCompat(model) {
      const isAntLing = provider === "ant-ling" || baseUrl.includes("api.ant-ling.com");
      const isCerebras = provider === "cerebras" || baseUrl.includes("cerebras.ai");
      const isDeepSeek = provider === "deepseek" || baseUrl.toLowerCase().includes("deepseek.com");
@@ -645,30 +651,30 @@ index c1b6038c2220633a8caf710288a8f6e6301f7a28..56477d13184b5ac3208220b883d4296b
      const isNonStandard = isNvidia ||
          isCerebras ||
          provider === "xai" ||
-@@ -1281,7 +1341,7 @@ function detectCompat(model) {
-                         ? "ant-ling"
-                         : isOpenRouter
-                             ? "openrouter"
--                            : "openai",
-+                            : !isNonStandard && deepseekThinkingFallback ? "deepseek" : "openai",
+@@ -1248,7 +1308,7 @@ function detectCompat(model) {
+                     ? "together"
+                     : isOpenRouter
+                         ? "openrouter"
+-                        : "openai",
++                        : !isNonStandard && deepseekThinkingFallback ? "deepseek" : "openai",
          openRouterRouting: {},
          vercelGatewayRouting: {},
          chatTemplateKwargs: {},
 diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
-index 3901bfc4bc6dee0eb45a209dbcbdb59d6c55d054..bade630ba96064896ecbbc45e36c6f35070bf7b7 100644
+index 7b58756..dcedb16 100644
 --- a/dist/api/openai-responses-shared.js
 +++ b/dist/api/openai-responses-shared.js
-@@ -291,7 +291,7 @@ export function convertResponsesMessages(model, context, allowedToolCallProvider
-                             id: itemId,
-                             call_id: callId,
-                             name: toolCall.name,
+@@ -318,7 +318,7 @@ function renderResponsesTranscript(model, context, allowedToolCallProviders, opt
+                         output.push({
+                             type: "function_call",
+                             ...replayedCall,
 -                            arguments: JSON.stringify(toolCall.arguments),
 +                            arguments: toolCall.rawArguments ?? JSON.stringify(toolCall.arguments),
-                             ...(isSameModel && toolCall.namespace !== undefined ? { namespace: toolCall.namespace } : {}),
                          });
                      }
+                 }
 diff --git a/dist/api/transform-messages.js b/dist/api/transform-messages.js
-index 6a364cbc634759b52af34044e207c6f1cdb29186..6e2dc154b595149a7878c15ab6ba7518198028c1 100644
+index 6a364cb..6e2dc15 100644
 --- a/dist/api/transform-messages.js
 +++ b/dist/api/transform-messages.js
 @@ -112,6 +112,13 @@ export function transformMessages(messages, model, normalizeToolCallId) {
@@ -686,10 +692,10 @@ index 6a364cbc634759b52af34044e207c6f1cdb29186..6e2dc154b595149a7878c15ab6ba7518
                      if (!isSameModel && toolCall.thoughtSignature) {
                          normalizedToolCall = { ...toolCall };
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index b410a7bab16c395090ab63e362288306950dec64..cdd9f8af92eda352f81fb0fd4e7fc5871bfe8bae 100644
+index 3d11ef4..a1412cc 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -280,6 +280,8 @@ export interface ToolCall {
+@@ -291,6 +291,8 @@ export interface ToolCall {
      id: string;
      name: string;
      arguments: JsonObject;
@@ -699,7 +705,7 @@ index b410a7bab16c395090ab63e362288306950dec64..cdd9f8af92eda352f81fb0fd4e7fc587
      /** OpenAI Responses namespace for calls to dynamically loaded or namespaced tools. */
      namespace?: string;
 diff --git a/dist/utils/streaming-json.d.ts b/dist/utils/streaming-json.d.ts
-index 9ee5958865df1a79a6a2aac16456ea3fa51b1b31..7f51d2dbab270a9cb44983ad7956ee3892f362a7 100644
+index 9ee5958..7f51d2d 100644
 --- a/dist/utils/streaming-json.d.ts
 +++ b/dist/utils/streaming-json.d.ts
 @@ -60,19 +60,19 @@ export declare class StreamingJsonParser {
@@ -737,7 +743,7 @@ index 9ee5958865df1a79a6a2aac16456ea3fa51b1b31..7f51d2dbab270a9cb44983ad7956ee38
  //# sourceMappingURL=streaming-json.d.ts.map
 \ No newline at end of file
 diff --git a/dist/utils/streaming-json.js b/dist/utils/streaming-json.js
-index 53473fb0bb3fcee48a089642cff2e722379cab9f..726e76684bdcbde3bfb0dc7dc4f974cd7708a799 100644
+index 53473fb..726e766 100644
 --- a/dist/utils/streaming-json.js
 +++ b/dist/utils/streaming-json.js
 @@ -403,53 +403,57 @@ export class StreamingJsonParser {

@@ -782,12 +782,12 @@ describe('provider profile lifecycle', () => {
         'acme-gateway': {
           apiKeyEnv: 'PI_TEST_KEY',
           api: 'openai-completions',
-          baseURL: `${server.url}/v1`,
+          baseURL: `${server.url}/api.openai.com/v1`,
           models: [
             // pi-ai sends the system prompt as `developer` to a reasoning
-            // model whenever its URL detection says the endpoint is OpenAI —
-            // which is what an unrecognized private URL resolves to. Most
-            // OpenAI-compatible gateways reject that role.
+            // model whenever its URL detection says the endpoint is OpenAI.
+            // Gateways that mirror OpenAI's URL shape or reject that role can
+            // opt back into `system` via compat.
             { id: 'acme-think', reasoningEfforts: { off: null, high: 'high' }, compat: { supportsDeveloperRole: false } },
             { id: 'acme-guess', reasoningEfforts: { off: null, high: 'high' } },
           ],

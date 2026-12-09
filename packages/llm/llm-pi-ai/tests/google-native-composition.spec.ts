@@ -74,6 +74,7 @@ async function boot(
         { id: 'gemini-3-flash-preview', reasoningEfforts: { low: 'low', high: 'high' } },
         { id: 'gemini-2.5-flash', reasoningEfforts: { low: 'low' } },
         { id: 'gemini-4-hydrogen', reasoningEfforts: { high: 'high' } },
+        { id: 'gemini-4-neon', reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' } },
       ],
     } } },
   }
@@ -212,6 +213,18 @@ it('sends discrete thinking levels to Gemini 4 models outside the installed cata
   expect(result.finish).toEqual({ kind: 'stop' })
   const wire = server.requests as NativeRequest[]
   expect(wire[0]?.generationConfig?.thinkingConfig).toEqual({ includeThoughts: true, thinkingLevel: 'HIGH' })
+})
+
+it.each(['google-generative-ai', 'google-vertex'])('sends XHIGH thinkingLevel to gemini-4-neon over %s', async (api) => {
+  const server = await mockServer([{ events: response([{ text: 'Gemini 4 Neon' }]) }])
+  const { ctx } = await boot(`${server.url}/v1beta`, 'NATIVE_TEST_KEY', false, api)
+  const result = await assemble(ctx, {
+    provider: 'native-relay', model: 'gemini-4-neon', reasoningEffort: ReasoningEffortId('xhigh'),
+    messages: [createUserMessage({ content: [{ type: 'text', text: 'Hello' }], source: { kind: 'user' } })],
+  })
+  expect(result.finish).toEqual({ kind: 'stop' })
+  const wire = server.requests as NativeRequest[]
+  expect(wire[0]?.generationConfig?.thinkingConfig).toEqual({ includeThoughts: true, thinkingLevel: 'XHIGH' })
 })
 
 it.each([
